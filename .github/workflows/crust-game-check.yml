@@ -1,0 +1,35 @@
+name: CRUST MOBILE project validation
+
+on:
+  push:
+    branches: [main, crust-mobile-game-foundation]
+    paths:
+      - "crust-game/**"
+      - ".github/workflows/crust-game-check.yml"
+  pull_request:
+    paths:
+      - "crust-game/**"
+      - ".github/workflows/crust-game-check.yml"
+  workflow_dispatch:
+
+jobs:
+  godot-headless-check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Godot
+        uses: chickensoft-games/setup-godot@v2
+        with:
+          version: 4.7.2
+          use-dotnet: false
+          include-templates: false
+
+      - name: Import project
+        working-directory: crust-game
+        run: godot --headless --editor --path . --quit
+
+      - name: Load main scene
+        working-directory: crust-game
+        run: godot --headless --path . --quit-after 3

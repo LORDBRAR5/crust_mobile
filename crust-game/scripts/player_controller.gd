@@ -1,13 +1,14 @@
 extends CharacterBody3D
 
 signal ammo_changed(current: int, reserve: int)
-signal target_destroyed
+signal enemy_eliminated
+signal health_changed(current: int, maximum: int)
+signal player_eliminated
 
 @export var walk_speed := 5.0
 @export var sprint_speed := 7.0
 @export var jump_velocity := 6.5
 @export var mouse_sensitivity := 0.0025
-
 var gravity := 18.0
 var camera_pivot: Node3D
 var camera: Camera3D
@@ -17,11 +18,14 @@ var magazine_size := 30
 var ammo := 30
 var reserve_ammo := 90
 var reloading := false
+var health := 100
+var alive := true
 
 func _ready() -> void:
 	_build_character()
 	_build_camera()
 	ammo_changed.emit(ammo, reserve_ammo)
+	health_changed.emit(health, 100)
 
 func _build_character() -> void:
 	var capsule := CapsuleMesh.new()
@@ -30,7 +34,7 @@ func _build_character() -> void:
 	var visual := MeshInstance3D.new()
 	visual.mesh = capsule
 	var material := StandardMaterial3D.new()
-	material.albedo_color = Color(0.55, 0.10, 0.12)
+	material.albedo_color = Color(0.12, 0.38, 0.65)
 	visual.material_override = material
 	visual.position.y = 0.82
 	add_child(visual)
@@ -72,6 +76,8 @@ func _rotate_camera(relative: Vector2) -> void:
 	camera_pivot.rotation.x = pitch
 
 func _physics_process(delta: float) -> void:
+	if not alive:
+		return
 	if not is_on_floor():
 		velocity.y -= gravity * delta
 	elif Input.is_action_just_pressed("jump"):
@@ -92,7 +98,7 @@ func _physics_process(delta: float) -> void:
 		_reload()
 
 func _fire() -> void:
-	if reloading or ammo <= 0 or camera == null:
+	if not alive or reloading or ammo <= 0 or camera == null:
 		return
 	ammo -= 1
 	ammo_changed.emit(ammo, reserve_ammo)
@@ -103,15 +109,39 @@ func _fire() -> void:
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
 	if not hit.is_empty():
 		var collider = hit.get("collider")
-		if collider is Node and collider.is_in_group("training_target"):
-			collider.queue_free()
-			target_destroyed.emit()
+		if collider is Node and collider.has_method("apply_damage"):
+			var was_alive := bool(collider.get("alive"))
+			collider.apply_damage(34)
+			if was_alive and not bool(collider.get("alive")) and collider.is_in_group("enemy_players"):
+				enemy_eliminated.emit()
+
+func apply_damage(amount: int) -> void:
+	if not alive:
+		return
+	health = maxi(0, health - amount)
+	health_changed.emit(health, 100)
+	if health <= 0:
+		alive = false
+		player_eliminated.emit()
+
+func respawn(at: Vector3) -> void:
+	health = 100
+	ammo = magazine_size
+	reserve_ammo = 90
+	reloading = false
+	alive = true
+	velocity = Vector3.ZERO
+	global_position = at
+	health_changed.emit(health, 100)
+	ammo_changed.emit(ammo, reserve_ammo)
 
 func _reload() -> void:
 	if reloading or ammo == magazine_size or reserve_ammo <= 0:
 		return
 	reloading = true
 	await get_tree().create_timer(1.35).timeout
+	if not is_inside_tree():
+		return
 	var needed := magazine_size - ammo
 	var loaded := mini(needed, reserve_ammo)
 	ammo += loaded

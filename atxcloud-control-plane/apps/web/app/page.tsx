@@ -1,1 +1,0 @@
-export default function Login(){return <main className="login"><section className="card login-card"><div className="eyebrow">AtxCloud</div><div className="login-logo">Atx<span>Cloud</span></div><p className="muted">Secure hosting control plane for servers, resources and account management.</p><a className="oauth" href="/auth/discord">Continue with Discord</a></section></main>}

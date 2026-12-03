@@ -1,18 +1,35 @@
 extends Node3D
 
 const PLAYER_SCRIPT = preload("res://scripts/player_controller.gd")
+const BOT_SCRIPT = preload("res://scripts/bot_controller.gd")
+const MATCH_LENGTH := 300.0
+const SCORE_LIMIT := 10
 var world_root: Node3D
 var ui: CanvasLayer
-var status_label: Label
+var player: CharacterBody3D
 var ammo_label: Label
+var health_label: Label
 var score_label: Label
-var active_mode := "training"
-var targets_remaining := 0
-var score := 0
+var timer_label: Label
+var active_mode := "menu"
+var blue_score := 0
+var red_score := 0
+var match_time := MATCH_LENGTH
+var match_running := false
+var enemy_spawns: Array[Vector3] = [Vector3(-12, 0.2, -16), Vector3(12, 0.2, -16), Vector3(-12, 0.2, -4), Vector3(12, 0.2, -4)]
 
 func _ready() -> void:
 	_build_input_map()
 	_build_menu()
+
+func _process(delta: float) -> void:
+	if active_mode != "tdm" or not match_running:
+		return
+	match_time = maxf(0.0, match_time - delta)
+	if is_instance_valid(timer_label):
+		timer_label.text = _format_time(match_time)
+	if match_time <= 0.0 or blue_score >= SCORE_LIMIT or red_score >= SCORE_LIMIT:
+		_finish_match()
 
 func _build_input_map() -> void:
 	_add_action("move_forward", [KEY_W, KEY_UP])
@@ -33,11 +50,12 @@ func _add_action(action_name: String, keys: Array) -> void:
 		InputMap.action_add_event(action_name, event)
 
 func _build_menu() -> void:
+	active_mode = "menu"
 	ui = CanvasLayer.new()
 	add_child(ui)
 	var panel := PanelContainer.new()
 	panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	panel.custom_minimum_size = Vector2(470, 410)
+	panel.custom_minimum_size = Vector2(500, 420)
 	ui.add_child(panel)
 	var layout := VBoxContainer.new()
 	layout.add_theme_constant_override("separation", 12)
@@ -49,103 +67,94 @@ func _build_menu() -> void:
 	var title := Label.new()
 	title.text = "CRUST MOBILE"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 38)
+	title.add_theme_font_size_override("font_size", 42)
 	layout.add_child(title)
-	var subtitle := Label.new()
-	subtitle.text = "DROP IN  •  HOLD YOUR GROUND  •  GET OUT"
-	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	layout.add_child(subtitle)
 	var currency := Label.new()
-	currency.text = "SOULS  ◆  Premium     |     SANDS  ◈  Battle currency"
+	currency.text = "SOULS  ◆  PREMIUM     |     SANDS  ◈  STANDARD"
 	currency.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	layout.add_child(currency)
-	var wallet_note := Label.new()
-	wallet_note.text = "Wallet services will be connected after gameplay validation."
-	wallet_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	layout.add_child(wallet_note)
-	for mode in ["Training Range", "Team Deathmatch • Practice"]:
+	var note := Label.new()
+	note.text = "SOULS: cosmetic premium currency  •  SANDS: earnable"
+	note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	layout.add_child(note)
+	for mode in ["TRAINING RANGE", "FOUNDRY • TEAM DEATHMATCH"]:
 		var button := Button.new()
 		button.text = mode
-		button.custom_minimum_size.y = 52
+		button.custom_minimum_size.y = 58
 		layout.add_child(button)
 		button.pressed.connect(_on_mode_selected.bind(mode))
-	var victory := Label.new()
-	victory.text = "WIN O WIN CHAMPION"
-	victory.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	victory.add_theme_font_size_override("font_size", 22)
-	layout.add_child(victory)
-	status_label = Label.new()
-	status_label.text = "Offline prototype • No online players or purchases"
-	status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	layout.add_child(status_label)
+	var footer := Label.new()
+	footer.text = "WIN O WIN CHAMPION"
+	footer.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	footer.add_theme_font_size_override("font_size", 24)
+	layout.add_child(footer)
 
 func _on_mode_selected(mode: String) -> void:
-	active_mode = "tdm" if mode.begins_with("Team") else "training"
-	_start_sandbox()
+	active_mode = "tdm" if mode.begins_with("FOUNDRY") else "training"
+	_start_match()
 
-func _start_sandbox() -> void:
-	if ui:
+func _start_match() -> void:
+	if is_instance_valid(ui):
 		ui.queue_free()
-		ui = null
-	score = 0
-	targets_remaining = 0
+	ui = null
+	if is_instance_valid(world_root):
+		world_root.queue_free()
 	world_root = Node3D.new()
-	world_root.name = "FoundryPractice"
+	world_root.name = "Foundry_Arena"
 	add_child(world_root)
-	_build_test_world()
-	var player := CharacterBody3D.new()
+	blue_score = 0
+	red_score = 0
+	match_time = MATCH_LENGTH
+	match_running = active_mode == "tdm"
+	_build_arena()
+	player = CharacterBody3D.new()
+	player.name = "Blue_Operator"
 	player.set_script(PLAYER_SCRIPT)
-	player.name = "Player"
-	player.position = Vector3(0, 1.2, 7)
+	player.position = Vector3(0, 1.0, 16)
 	world_root.add_child(player)
 	player.ammo_changed.connect(_on_ammo_changed)
-	player.target_destroyed.connect(_on_target_destroyed)
+	player.health_changed.connect(_on_health_changed)
+	player.enemy_eliminated.connect(_on_player_eliminated)
+	player.player_eliminated.connect(_on_player_died)
+	if active_mode == "tdm":
+		for i in range(4):
+			_spawn_enemy(i)
 	_build_hud()
 
-func _build_test_world() -> void:
+func _build_arena() -> void:
 	var environment := WorldEnvironment.new()
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color(0.055, 0.075, 0.10)
+	env.background_color = Color(0.035, 0.055, 0.075)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.65, 0.72, 0.82)
-	env.ambient_light_energy = 0.8
+	env.ambient_light_color = Color(0.62, 0.70, 0.78)
+	env.ambient_light_energy = 0.75
 	environment.environment = env
 	world_root.add_child(environment)
 	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-52, -28, 0)
-	sun.light_energy = 1.0
+	sun.rotation_degrees = Vector3(-48, -25, 0)
 	world_root.add_child(sun)
-	_make_box("Foundry floor", Vector3(0, -0.2, -8), Vector3(56, 0.4, 64), Color(0.12, 0.15, 0.17))
-	for i in range(14):
-		var x := float(i % 4) * 9.0 - 13.5
-		var z := float(i / 4) * -8.0 - 3.0
-		var size := Vector3(2.8, 2.4, 2.8)
-		_make_box("Cover %02d" % i, Vector3(x, 1.2, z), size, Color(0.20, 0.24, 0.27))
-	for i in range(5):
-		var target := StaticBody3D.new()
-		target.name = "Target_%02d" % i
-		target.add_to_group("training_target")
-		var mesh := MeshInstance3D.new()
-		var capsule := CapsuleMesh.new()
-		capsule.radius = 0.48
-		capsule.height = 1.8
-		mesh.mesh = capsule
-		var material := StandardMaterial3D.new()
-		material.albedo_color = Color(0.72, 0.16, 0.12)
-		mesh.material_override = material
-		mesh.position.y = 0.9
-		target.add_child(mesh)
-		var collision := CollisionShape3D.new()
-		var shape := CapsuleShape3D.new()
-		shape.radius = 0.48
-		shape.height = 1.8
-		collision.shape = shape
-		collision.position.y = 0.9
-		target.add_child(collision)
-		target.position = Vector3(float(i - 2) * 4.0, 0, -12)
-		world_root.add_child(target)
-		targets_remaining += 1
+	_make_box("Arena ground", Vector3(0, -0.25, 0), Vector3(58, 0.5, 58), Color(0.14, 0.16, 0.17))
+	for i in range(4):
+		var z := float(i) * 12.0 - 18.0
+		_make_box("Central container %d" % i, Vector3(0, 1.2, z), Vector3(5.0, 2.4, 3.2), Color(0.22, 0.27, 0.30))
+	for side in [-1.0, 1.0]:
+		for i in range(4):
+			var z := float(i) * 11.0 - 16.0
+			_make_box("Flank cover", Vector3(side * 12.0, 1.1, z), Vector3(3.4, 2.2, 5.0), Color(0.27, 0.23, 0.19))
+	_make_box("North boundary", Vector3(0, 2.0, -29), Vector3(58, 4, 1), Color(0.08, 0.10, 0.12))
+	_make_box("South boundary", Vector3(0, 2.0, 29), Vector3(58, 4, 1), Color(0.08, 0.10, 0.12))
+	_make_box("West boundary", Vector3(-29, 2.0, 0), Vector3(1, 4, 58), Color(0.08, 0.10, 0.12))
+	_make_box("East boundary", Vector3(29, 2.0, 0), Vector3(1, 4, 58), Color(0.08, 0.10, 0.12))
+
+func _spawn_enemy(index: int) -> void:
+	var enemy := CharacterBody3D.new()
+	enemy.set_script(BOT_SCRIPT)
+	enemy.name = "Red_Operator_%d" % (index + 1)
+	enemy.position = enemy_spawns[index % enemy_spawns.size()]
+	world_root.add_child(enemy)
+	enemy.set_target(player)
+	enemy.eliminated.connect(_on_enemy_eliminated)
 
 func _make_box(label: String, position: Vector3, size: Vector3, tint: Color) -> void:
 	var body := StaticBody3D.new()
@@ -170,21 +179,25 @@ func _build_hud() -> void:
 	ui = CanvasLayer.new()
 	add_child(ui)
 	var title := Label.new()
-	title.text = "CRUST MOBILE  |  " + ("FOUNDRY • TDM PRACTICE" if active_mode == "tdm" else "TRAINING RANGE")
-	title.position = Vector2(18, 14)
+	title.text = "CRUST MOBILE  |  " + ("FOUNDRY • TEAM DEATHMATCH" if active_mode == "tdm" else "TRAINING RANGE")
+	title.position = Vector2(18, 12)
 	ui.add_child(title)
-	ammo_label = Label.new()
-	ammo_label.text = "30 / 90"
-	ammo_label.position = Vector2(18, 42)
-	ui.add_child(ammo_label)
 	score_label = Label.new()
-	score_label.text = "TARGETS  0 / 5"
-	score_label.position = Vector2(18, 70)
+	score_label.text = "BLUE  0  —  0  RED"
+	score_label.position = Vector2(18, 40)
 	ui.add_child(score_label)
-	var hint := Label.new()
-	hint.text = "WASD move • Mouse / touch-drag aim • Space jump • Click / FIRE • R reload"
-	hint.position = Vector2(18, 100)
-	ui.add_child(hint)
+	timer_label = Label.new()
+	timer_label.text = _format_time(match_time)
+	timer_label.position = Vector2(18, 68)
+	ui.add_child(timer_label)
+	health_label = Label.new()
+	health_label.text = "HEALTH  100"
+	health_label.position = Vector2(18, 96)
+	ui.add_child(health_label)
+	ammo_label = Label.new()
+	ammo_label.text = "AMMO  30 / 90"
+	ammo_label.position = Vector2(18, 124)
+	ui.add_child(ammo_label)
 	_add_touch_button("FIRE", "fire", Vector2(-150, -155), Vector2(120, 58))
 	_add_touch_button("RELOAD", "reload", Vector2(-285, -95), Vector2(110, 48))
 	_add_touch_button("JUMP", "jump", Vector2(-150, -85), Vector2(100, 48))
@@ -192,11 +205,11 @@ func _build_hud() -> void:
 	_add_touch_button("↓", "move_back", Vector2(105, -45), Vector2(58, 52))
 	_add_touch_button("←", "move_left", Vector2(45, -98), Vector2(58, 52))
 	_add_touch_button("→", "move_right", Vector2(165, -98), Vector2(58, 52))
-	var back := Button.new()
-	back.text = "EXIT"
-	back.position = Vector2(18, 138)
-	back.pressed.connect(_return_to_menu)
-	ui.add_child(back)
+	var exit_button := Button.new()
+	exit_button.text = "LEAVE MATCH"
+	exit_button.position = Vector2(18, 156)
+	exit_button.pressed.connect(_return_to_menu)
+	ui.add_child(exit_button)
 
 func _add_touch_button(caption: String, action: String, offset: Vector2, button_size: Vector2) -> void:
 	var button := Button.new()
@@ -219,24 +232,67 @@ func _on_ammo_changed(current: int, reserve: int) -> void:
 	if is_instance_valid(ammo_label):
 		ammo_label.text = "AMMO  %02d / %02d" % [current, reserve]
 
-func _on_target_destroyed() -> void:
-	score += 1
-	targets_remaining -= 1
+func _on_health_changed(current: int, maximum: int) -> void:
+	if is_instance_valid(health_label):
+		health_label.text = "HEALTH  %d" % current
+
+func _on_player_eliminated() -> void:
+	blue_score += 1
+	_update_score()
+
+func _on_enemy_eliminated() -> void:
+	red_score += 1
+	_update_score()
+
+func _on_player_died() -> void:
+	red_score += 1
+	_update_score()
+	player.set_physics_process(false)
+	await get_tree().create_timer(3.0).timeout
+	if match_running and is_instance_valid(player):
+		player.respawn(Vector3(0, 1.0, 16))
+		player.set_physics_process(true)
+
+func _update_score() -> void:
 	if is_instance_valid(score_label):
-		score_label.text = "TARGETS  %d / 5" % score
-	if targets_remaining <= 0:
-		var victory := Label.new()
-		victory.text = "WIN O WIN CHAMPION"
-		victory.add_theme_font_size_override("font_size", 34)
-		victory.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		victory.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-		ui.add_child(victory)
+		score_label.text = "BLUE  %d  —  %d  RED" % [blue_score, red_score]
+	if blue_score >= SCORE_LIMIT or red_score >= SCORE_LIMIT:
+		_finish_match()
+
+func _finish_match() -> void:
+	if not match_running:
+		return
+	match_running = false
+	var winner := "BLUE TEAM WINS" if blue_score > red_score else "RED TEAM WINS" if red_score > blue_score else "MATCH DRAW"
+	var result := PanelContainer.new()
+	result.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	result.custom_minimum_size = Vector2(420, 190)
+	var content := VBoxContainer.new()
+	result.add_child(content)
+	var heading := Label.new()
+	heading.text = winner
+	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	content.add_child(heading)
+	var final_score := Label.new()
+	final_score.text = "FINAL SCORE  %d — %d" % [blue_score, red_score]
+	final_score.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	content.add_child(final_score)
+	var close := Button.new()
+	close.text = "RETURN TO LOBBY"
+	close.pressed.connect(_return_to_menu)
+	content.add_child(close)
+	ui.add_child(result)
+
+func _format_time(seconds: float) -> String:
+	var total := int(ceil(seconds))
+	return "%02d:%02d" % [total / 60, total % 60]
 
 func _return_to_menu() -> void:
-	if world_root:
+	match_running = false
+	if is_instance_valid(world_root):
 		world_root.queue_free()
 		world_root = null
-	if ui:
+	if is_instance_valid(ui):
 		ui.queue_free()
 		ui = null
 	_build_menu()

@@ -4,6 +4,22 @@ func _initialize() -> void:
 	call_deferred("_run_smoke_tests")
 
 func _run_smoke_tests() -> void:
+	var network_script = load("res://scripts/network_session.gd")
+	if network_script == null:
+		_fail("WebSocket network session script could not be loaded")
+		return
+	var session := Node.new()
+	session.set_script(network_script)
+	root.add_child(session)
+	await process_frame
+	if session.status != "Offline" or session.connected:
+		_fail("Network session did not initialize safely in offline mode")
+		return
+	if not session.has_method("host") or not session.has_method("join") or not session.has_method("leave"):
+		_fail("Network session host/join/leave API is incomplete")
+		return
+	session.leave()
+	session.queue_free()
 	var packed := load("res://scenes/main.tscn") as PackedScene
 	if packed == null:
 		_fail("Main scene could not be loaded")
@@ -54,7 +70,7 @@ func _run_smoke_tests() -> void:
 	if game.player.alive:
 		_fail("Player damage did not trigger elimination")
 		return
-	print("CRUST MOBILE SMOKE TESTS PASSED: scene load, training setup, FPP/TPP, ADS, TDM setup, AI elimination scoring, player damage")
+	print("CRUST MOBILE SMOKE TESTS PASSED: network session initialization, offline mode, scene load, training setup, FPP/TPP, ADS, TDM setup, AI elimination scoring, player damage")
 	quit(0)
 
 func _fail(message: String) -> void:

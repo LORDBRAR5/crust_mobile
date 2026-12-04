@@ -238,6 +238,24 @@ func _build_hud() -> void:
 	joystick.offset_bottom = -29
 	ui.add_child(joystick)
 	joystick.vector_changed.connect(player.set_joystick_vector)
+	var view_button := Button.new()
+	view_button.text = "FPP / TPP"
+	view_button.position = Vector2(-142, 18)
+	view_button.anchor_left = 1.0
+	view_button.anchor_right = 1.0
+	view_button.offset_right = -18
+	view_button.offset_left = -142
+	view_button.pressed.connect(player.toggle_view_mode)
+	ui.add_child(view_button)
+	var aim_button := Button.new()
+	aim_button.text = "AIM"
+	aim_button.position = Vector2(-142, 66)
+	aim_button.anchor_left = 1.0
+	aim_button.anchor_right = 1.0
+	aim_button.offset_right = -18
+	aim_button.offset_left = -142
+	aim_button.pressed.connect(func(): player.set_aiming(not player.aiming))
+	ui.add_child(aim_button)
 	var crosshair := Label.new()
 	crosshair.text = "+"
 	crosshair.add_theme_font_size_override("font_size", 28)

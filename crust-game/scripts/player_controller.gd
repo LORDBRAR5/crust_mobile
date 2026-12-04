@@ -16,6 +16,7 @@ var gravity := 18.0
 var camera_pivot: Node3D
 var camera: Camera3D
 var weapon_root: Node3D
+var joystick_vector := Vector2.ZERO
 var yaw := 0.0
 var pitch := -0.22
 var magazine_size := 30
@@ -32,6 +33,9 @@ func _ready() -> void:
 	_build_camera()
 	ammo_changed.emit(ammo, reserve_ammo)
 	health_changed.emit(health, 100)
+
+func set_joystick_vector(value: Vector2) -> void:
+	joystick_vector = value
 
 func _build_character() -> void:
 	var visual := Node3D.new()
@@ -115,6 +119,8 @@ func _physics_process(delta: float) -> void:
 	elif Input.is_action_just_pressed("jump"):
 		velocity.y = jump_velocity
 	var input_dir := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+	if joystick_vector.length() > input_dir.length():
+		input_dir = Vector2(joystick_vector.x, -joystick_vector.y)
 	var direction := (transform.basis * Vector3(input_dir.x, 0, input_dir.y)).normalized()
 	var speed := sprint_speed if Input.is_action_pressed("sprint") else walk_speed
 	if direction:

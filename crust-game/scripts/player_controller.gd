@@ -6,6 +6,7 @@ signal enemy_eliminated
 signal target_destroyed
 signal health_changed(current: int, maximum: int)
 signal player_eliminated
+signal view_mode_changed(first_person: bool)
 
 @export var walk_speed := 5.0
 @export var sprint_speed := 7.0
@@ -16,6 +17,7 @@ var gravity := 18.0
 var camera_pivot: Node3D
 var camera: Camera3D
 var weapon_root: Node3D
+var character_visual: Node3D
 var joystick_vector := Vector2.ZERO
 var yaw := 0.0
 var pitch := -0.22
@@ -27,6 +29,8 @@ var reload_token := 0
 var fire_clock := 0.0
 var health := 100
 var alive := true
+var first_person := false
+var aiming := false
 
 func _ready() -> void:
 	_build_character()
@@ -38,10 +42,10 @@ func set_joystick_vector(value: Vector2) -> void:
 	joystick_vector = value
 
 func _build_character() -> void:
-	var visual := Node3D.new()
-	visual.set_script(OPERATOR_VISUAL)
-	visual.team_color = Color(0.12, 0.38, 0.72)
-	add_child(visual)
+	character_visual = Node3D.new()
+	character_visual.set_script(OPERATOR_VISUAL)
+	character_visual.team_color = Color(0.12, 0.38, 0.72)
+	add_child(character_visual)
 	var collision := CollisionShape3D.new()
 	var shape := CapsuleShape3D.new()
 	shape.radius = 0.38
@@ -56,20 +60,24 @@ func _build_camera() -> void:
 	add_child(camera_pivot)
 	camera = Camera3D.new()
 	camera.position = Vector3(0, 1.1, 5.0)
+	camera.fov = 76.0
 	camera.current = true
 	camera_pivot.add_child(camera)
 	camera_pivot.rotation.x = pitch
+	_build_weapon()
+
+func _build_weapon() -> void:
 	weapon_root = Node3D.new()
 	weapon_root.position = Vector3(0.48, -0.36, -0.82)
 	camera.add_child(weapon_root)
-	var receiver := MeshInstance3D.new()
-	var receiver_mesh := BoxMesh.new()
-	receiver_mesh.size = Vector3(0.18, 0.16, 0.62)
-	receiver.mesh = receiver_mesh
 	var gun_mat := StandardMaterial3D.new()
 	gun_mat.albedo_color = Color(0.075, 0.09, 0.105)
 	gun_mat.metallic = 0.55
 	gun_mat.roughness = 0.48
+	var receiver := MeshInstance3D.new()
+	var receiver_mesh := BoxMesh.new()
+	receiver_mesh.size = Vector3(0.18, 0.16, 0.62)
+	receiver.mesh = receiver_mesh
 	receiver.material_override = gun_mat
 	weapon_root.add_child(receiver)
 	var barrel := MeshInstance3D.new()
@@ -98,17 +106,38 @@ func _unhandled_input(event: InputEvent) -> void:
 		_rotate_camera(event.relative)
 	elif event is InputEventMouseButton and event.pressed:
 		if event.button_index == MOUSE_BUTTON_RIGHT:
-			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+			set_aiming(not aiming)
 		elif event.button_index == MOUSE_BUTTON_LEFT:
 			_fire()
-	elif event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
-		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	elif event is InputEventKey and event.pressed:
+		if event.keycode == KEY_ESCAPE:
+			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		elif event.keycode == KEY_V:
+			toggle_view_mode()
 
 func _rotate_camera(relative: Vector2) -> void:
 	yaw -= relative.x * mouse_sensitivity
 	pitch = clampf(pitch - relative.y * mouse_sensitivity, -0.85, 0.35)
 	rotation.y = yaw
 	camera_pivot.rotation.x = pitch
+
+func toggle_view_mode() -> void:
+	first_person = not first_person
+	var destination := Vector3(0, 0.12, -0.12) if first_person else Vector3(0, 1.1, 5.0)
+	var tween := create_tween()
+	tween.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	tween.tween_property(camera, "position", destination, 0.22)
+	character_visual.visible = not first_person
+	view_mode_changed.emit(first_person)
+
+func set_aiming(value: bool) -> void:
+	if aiming == value:
+		return
+	 aiming = value
+	var target_fov := 48.0 if aiming else (76.0 if not first_person else 66.0)
+	var tween := create_tween()
+	tween.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tween.tween_property(camera, "fov", target_fov, 0.14)
 
 func _physics_process(delta: float) -> void:
 	if not alive:

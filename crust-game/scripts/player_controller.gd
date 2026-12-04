@@ -2,6 +2,7 @@ extends CharacterBody3D
 
 signal ammo_changed(current: int, reserve: int)
 signal enemy_eliminated
+signal target_destroyed
 signal health_changed(current: int, maximum: int)
 signal player_eliminated
 
@@ -9,15 +10,19 @@ signal player_eliminated
 @export var sprint_speed := 7.0
 @export var jump_velocity := 6.5
 @export var mouse_sensitivity := 0.0025
+@export var fire_interval := 0.105
 var gravity := 18.0
 var camera_pivot: Node3D
 var camera: Camera3D
+var weapon_root: Node3D
 var yaw := 0.0
 var pitch := -0.22
 var magazine_size := 30
 var ammo := 30
 var reserve_ammo := 90
 var reloading := false
+var reload_token := 0
+var fire_clock := 0.0
 var health := 100
 var alive := true
 
@@ -35,6 +40,7 @@ func _build_character() -> void:
 	visual.mesh = capsule
 	var material := StandardMaterial3D.new()
 	material.albedo_color = Color(0.12, 0.38, 0.65)
+	material.roughness = 0.82
 	visual.material_override = material
 	visual.position.y = 0.82
 	add_child(visual)
@@ -55,6 +61,37 @@ func _build_camera() -> void:
 	camera.current = true
 	camera_pivot.add_child(camera)
 	camera_pivot.rotation.x = pitch
+	weapon_root = Node3D.new()
+	weapon_root.position = Vector3(0.48, -0.36, -0.82)
+	camera.add_child(weapon_root)
+	var receiver := MeshInstance3D.new()
+	var receiver_mesh := BoxMesh.new()
+	receiver_mesh.size = Vector3(0.18, 0.16, 0.62)
+	receiver.mesh = receiver_mesh
+	var gun_mat := StandardMaterial3D.new()
+	gun_mat.albedo_color = Color(0.075, 0.09, 0.105)
+	gun_mat.metallic = 0.55
+	gun_mat.roughness = 0.48
+	receiver.material_override = gun_mat
+	weapon_root.add_child(receiver)
+	var barrel := MeshInstance3D.new()
+	var barrel_mesh := CylinderMesh.new()
+	barrel_mesh.top_radius = 0.035
+	barrel_mesh.bottom_radius = 0.035
+	barrel_mesh.height = 0.42
+	barrel.mesh = barrel_mesh
+	barrel.rotation.x = PI / 2.0
+	barrel.position.z = -0.48
+	barrel.material_override = gun_mat
+	weapon_root.add_child(barrel)
+	var grip := MeshInstance3D.new()
+	var grip_mesh := BoxMesh.new()
+	grip_mesh.size = Vector3(0.12, 0.25, 0.16)
+	grip.mesh = grip_mesh
+	grip.position = Vector3(0, -0.18, 0.12)
+	grip.rotation.x = -0.2
+	grip.material_override = gun_mat
+	weapon_root.add_child(grip)
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
@@ -78,6 +115,7 @@ func _rotate_camera(relative: Vector2) -> void:
 func _physics_process(delta: float) -> void:
 	if not alive:
 		return
+	fire_clock = maxf(0.0, fire_clock - delta)
 	if not is_on_floor():
 		velocity.y -= gravity * delta
 	elif Input.is_action_just_pressed("jump"):
@@ -92,16 +130,21 @@ func _physics_process(delta: float) -> void:
 		velocity.x = move_toward(velocity.x, 0.0, walk_speed * 5.0 * delta)
 		velocity.z = move_toward(velocity.z, 0.0, walk_speed * 5.0 * delta)
 	move_and_slide()
-	if Input.is_action_just_pressed("fire"):
+	if Input.is_action_pressed("fire"):
 		_fire()
 	if Input.is_action_just_pressed("reload"):
 		_reload()
 
 func _fire() -> void:
-	if not alive or reloading or ammo <= 0 or camera == null:
+	if not alive or reloading or ammo <= 0 or camera == null or fire_clock > 0.0:
 		return
+	fire_clock = fire_interval
 	ammo -= 1
 	ammo_changed.emit(ammo, reserve_ammo)
+	if is_instance_valid(weapon_root):
+		weapon_root.position.z = -0.72
+		var tween := create_tween()
+		tween.tween_property(weapon_root, "position:z", -0.82, 0.08)
 	var origin := camera.global_position
 	var direction := -camera.global_transform.basis.z
 	var query := PhysicsRayQueryParameters3D.create(origin, origin + direction * 120.0)
@@ -110,10 +153,14 @@ func _fire() -> void:
 	if not hit.is_empty():
 		var collider = hit.get("collider")
 		if collider is Node and collider.has_method("apply_damage"):
-			var was_alive := bool(collider.get("alive"))
-			collider.apply_damage(34)
-			if was_alive and not bool(collider.get("alive")) and collider.is_in_group("enemy_players"):
-				enemy_eliminated.emit()
+			if collider.is_in_group("training_target"):
+				collider.apply_damage(60)
+				target_destroyed.emit()
+			else:
+				var was_alive := bool(collider.get("alive"))
+				collider.apply_damage(34)
+				if was_alive and not bool(collider.get("alive")) and collider.is_in_group("enemy_players"):
+					enemy_eliminated.emit()
 
 func apply_damage(amount: int) -> void:
 	if not alive:
@@ -125,6 +172,7 @@ func apply_damage(amount: int) -> void:
 		player_eliminated.emit()
 
 func respawn(at: Vector3) -> void:
+	reload_token += 1
 	health = 100
 	ammo = magazine_size
 	reserve_ammo = 90
@@ -139,8 +187,10 @@ func _reload() -> void:
 	if reloading or ammo == magazine_size or reserve_ammo <= 0:
 		return
 	reloading = true
+	reload_token += 1
+	var this_reload := reload_token
 	await get_tree().create_timer(1.35).timeout
-	if not is_inside_tree():
+	if not is_inside_tree() or this_reload != reload_token:
 		return
 	var needed := magazine_size - ammo
 	var loaded := mini(needed, reserve_ammo)

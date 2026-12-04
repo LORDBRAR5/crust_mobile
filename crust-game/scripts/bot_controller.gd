@@ -1,5 +1,6 @@
 extends CharacterBody3D
 
+const OPERATOR_VISUAL = preload("res://scripts/operator_visual.gd")
 signal eliminated
 
 @export var move_speed := 3.25
@@ -19,23 +20,16 @@ func _ready() -> void:
 	_build_body()
 
 func _build_body() -> void:
-	var mesh := MeshInstance3D.new()
-	var capsule := CapsuleMesh.new()
-	capsule.radius = 0.42
-	capsule.height = 1.8
-	mesh.mesh = capsule
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.72, 0.12, 0.10)
-	mat.roughness = 0.82
-	mesh.material_override = mat
-	mesh.position.y = 0.9
-	add_child(mesh)
+	var visual := Node3D.new()
+	visual.set_script(OPERATOR_VISUAL)
+	visual.team_color = Color(0.72, 0.12, 0.10)
+	add_child(visual)
 	var collision := CollisionShape3D.new()
 	var shape := CapsuleShape3D.new()
 	shape.radius = 0.42
-	shape.height = 1.8
+	shape.height = 1.9
 	collision.shape = shape
-	collision.position.y = 0.9
+	collision.position.y = 0.92
 	add_child(collision)
 
 func set_target(player: Node3D) -> void:

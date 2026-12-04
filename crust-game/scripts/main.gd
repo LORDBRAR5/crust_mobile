@@ -20,10 +20,12 @@ var red_score := 0
 var match_time := MATCH_LENGTH
 var match_running := false
 var targets_remaining := 0
+var mouse_sensitivity := 0.0025
 var enemy_spawns: Array[Vector3] = [Vector3(-12, 0.2, -16), Vector3(12, 0.2, -16), Vector3(-12, 0.2, -4), Vector3(12, 0.2, -4)]
 
 func _ready() -> void:
 	_build_input_map()
+	_load_settings()
 	_build_menu()
 
 func _process(delta: float) -> void:
@@ -87,11 +89,66 @@ func _build_menu() -> void:
 		button.custom_minimum_size.y = 58
 		layout.add_child(button)
 		button.pressed.connect(_on_mode_selected.bind(mode))
+	var settings_button := Button.new()
+	settings_button.text = "SETTINGS"
+	settings_button.custom_minimum_size.y = 44
+	layout.add_child(settings_button)
+	settings_button.pressed.connect(_show_settings)
 	var footer := Label.new()
 	footer.text = "WIN O WIN CHAMPION"
 	footer.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	footer.add_theme_font_size_override("font_size", 24)
 	layout.add_child(footer)
+
+
+func _load_settings() -> void:
+	var config := ConfigFile.new()
+	if config.load("user://crust_settings.cfg") == OK:
+		mouse_sensitivity = float(config.get_value("controls", "sensitivity", 0.0025))
+	mouse_sensitivity = clampf(mouse_sensitivity, 0.001, 0.006)
+
+func _show_settings() -> void:
+	if is_instance_valid(ui):
+		ui.queue_free()
+	ui = CanvasLayer.new()
+	add_child(ui)
+	var panel := PanelContainer.new()
+	panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	panel.custom_minimum_size = Vector2(460, 260)
+	ui.add_child(panel)
+	var layout := VBoxContainer.new()
+	layout.add_theme_constant_override("separation", 16)
+	panel.add_child(layout)
+	var heading := Label.new()
+	heading.text = "CONTROLS & SETTINGS"
+	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	heading.add_theme_font_size_override("font_size", 26)
+	layout.add_child(heading)
+	var sensitivity_label := Label.new()
+	sensitivity_label.text = "CAMERA SENSITIVITY  %.4f" % mouse_sensitivity
+	layout.add_child(sensitivity_label)
+	var sensitivity_slider := HSlider.new()
+	sensitivity_slider.min_value = 0.001
+	sensitivity_slider.max_value = 0.006
+	sensitivity_slider.step = 0.0001
+	sensitivity_slider.value = mouse_sensitivity
+	layout.add_child(sensitivity_slider)
+	sensitivity_slider.value_changed.connect(func(value: float):
+		mouse_sensitivity = value
+		sensitivity_label.text = "CAMERA SENSITIVITY  %.4f" % value
+		var config := ConfigFile.new()
+		config.set_value("controls", "sensitivity", value)
+		config.save("user://crust_settings.cfg")
+	)
+	var hint := Label.new()
+	hint.text = "Touch-drag to look • V or FPP / TPP to switch view • AIM to zoom"
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	layout.add_child(hint)
+	var close := Button.new()
+	close.text = "BACK TO LOBBY"
+	close.custom_minimum_size.y = 48
+	close.pressed.connect(_return_to_menu)
+	layout.add_child(close)
 
 func _on_mode_selected(mode: String) -> void:
 	active_mode = "tdm" if mode.begins_with("FOUNDRY") else "training"
@@ -116,6 +173,7 @@ func _start_match() -> void:
 	player.name = "Blue_Operator"
 	player.set_script(PLAYER_SCRIPT)
 	player.position = Vector3(0, 1.0, 16)
+	player.mouse_sensitivity = mouse_sensitivity
 	world_root.add_child(player)
 	player.ammo_changed.connect(_on_ammo_changed)
 	player.health_changed.connect(_on_health_changed)
@@ -355,7 +413,7 @@ func _finish_match() -> void:
 	for enemy in get_tree().get_nodes_in_group("enemy_players"):
 		enemy.set_physics_process(false)
 	var winner := "BLUE TEAM WINS" if blue_score > red_score else "RED TEAM WINS" if red_score > blue_score else "MATCH DRAW"
-	_show_result(winner, "FINAL SCORE  %d — %d" % [blue_score, red_score])
+	_show_result(winner, "WIN O WIN CHAMPION  •  FINAL SCORE  %d — %d" % [blue_score, red_score])
 
 func _show_result(heading_text: String, detail_text: String) -> void:
 	var result := PanelContainer.new()

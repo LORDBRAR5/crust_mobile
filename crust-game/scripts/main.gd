@@ -3,6 +3,7 @@ extends Node3D
 const PLAYER_SCRIPT = preload("res://scripts/player_controller.gd")
 const BOT_SCRIPT = preload("res://scripts/bot_controller.gd")
 const TARGET_SCRIPT = preload("res://scripts/training_target.gd")
+const JOYSTICK_SCRIPT = preload("res://scripts/virtual_joystick.gd")
 const MATCH_LENGTH := 300.0
 const SCORE_LIMIT := 10
 var world_root: Node3D
@@ -225,10 +226,28 @@ func _build_hud() -> void:
 	_add_touch_button("FIRE", "fire", Vector2(-150, -155), Vector2(120, 58))
 	_add_touch_button("RELOAD", "reload", Vector2(-285, -95), Vector2(110, 48))
 	_add_touch_button("JUMP", "jump", Vector2(-150, -85), Vector2(100, 48))
-	_add_touch_button("↑", "move_forward", Vector2(105, -150), Vector2(58, 52))
-	_add_touch_button("↓", "move_back", Vector2(105, -45), Vector2(58, 52))
-	_add_touch_button("←", "move_left", Vector2(45, -98), Vector2(58, 52))
-	_add_touch_button("→", "move_right", Vector2(165, -98), Vector2(58, 52))
+	var joystick := Control.new()
+	joystick.set_script(JOYSTICK_SCRIPT)
+	joystick.anchor_left = 0.0
+	joystick.anchor_right = 0.0
+	joystick.anchor_top = 1.0
+	joystick.anchor_bottom = 1.0
+	joystick.offset_left = 28
+	joystick.offset_right = 204
+	joystick.offset_top = -205
+	joystick.offset_bottom = -29
+	ui.add_child(joystick)
+	joystick.vector_changed.connect(player.set_joystick_vector)
+	var crosshair := Label.new()
+	crosshair.text = "+"
+	crosshair.add_theme_font_size_override("font_size", 28)
+	crosshair.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	crosshair.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	crosshair.offset_left = -12
+	crosshair.offset_right = 12
+	crosshair.offset_top = -18
+	crosshair.offset_bottom = 18
+	ui.add_child(crosshair)
 	var exit_button := Button.new()
 	exit_button.text = "LEAVE MATCH"
 	exit_button.position = Vector2(18, 184)

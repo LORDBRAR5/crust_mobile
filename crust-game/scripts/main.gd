@@ -154,6 +154,18 @@ func _build_arena() -> void:
 	_make_box("South boundary", Vector3(0, 2.0, 29), Vector3(58, 4, 1), Color(0.08, 0.10, 0.12))
 	_make_box("West boundary", Vector3(-29, 2.0, 0), Vector3(1, 4, 58), Color(0.08, 0.10, 0.12))
 	_make_box("East boundary", Vector3(29, 2.0, 0), Vector3(1, 4, 58), Color(0.08, 0.10, 0.12))
+	_make_box("Blue spawn stripe", Vector3(0, 0.012, 22.0), Vector3(34, 0.025, 0.22), Color(0.08, 0.34, 0.72))
+	_make_box("Red spawn stripe", Vector3(0, 0.012, -22.0), Vector3(34, 0.025, 0.22), Color(0.72, 0.12, 0.10))
+	for side in [-1.0, 1.0]:
+		for lane in range(3):
+			var crate_position := Vector3(side * (7.0 + float(lane % 2) * 5.0), 0.8, float(lane) * 13.0 - 13.0)
+			_make_box("Field crate", crate_position, Vector3(2.0, 1.6, 2.0), Color(0.19, 0.23, 0.24))
+			_make_box("Crate band", crate_position + Vector3(0, 0.0, -1.01), Vector3(1.55, 0.18, 0.035), Color(0.72, 0.49, 0.12))
+	for x in [-24.0, 24.0]:
+		_make_box("Arena floodlight mast", Vector3(x, 4.0, 0), Vector3(0.35, 8.0, 0.35), Color(0.09, 0.11, 0.13))
+		_make_box("Floodlight head", Vector3(x, 8.0, 0), Vector3(2.0, 0.35, 0.8), Color(0.65, 0.73, 0.78))
+	for z in [-8.0, 8.0]:
+		_make_box("Center lane marking", Vector3(0, 0.014, z), Vector3(0.18, 0.028, 5.0), Color(0.76, 0.65, 0.32))
 
 func _spawn_training_targets() -> void:
 	for i in range(5):

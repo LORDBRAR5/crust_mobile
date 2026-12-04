@@ -7,13 +7,13 @@ This is the isolated Godot game project. It does not replace or modify the exist
 The current branch contains an offline third-person combat build with:
 - Foundry arena geometry, collision, lighting and cover.
 - A low-poly operator model with procedural limb movement for the local player and enemy bots.
-- A third-person camera, simple first-person weapon viewmodel, hitscan firing, automatic fire cadence, ammo and reload.
-- Mobile touch controls for movement, firing, jumping and reloading, plus keyboard/mouse controls.
+- Switchable first-person / third-person camera, aim-down-sights zoom, a first-person weapon viewmodel, hitscan firing, automatic fire cadence, ammo and reload.
+- Mobile virtual joystick, touch look, firing, jumping, reloading, FPP/TPP and aim controls, plus keyboard/mouse controls. Camera sensitivity is configurable and saved locally.
 - A training range with five damageable targets and a clear condition.
 - A five-minute offline TDM mode with four AI opponents, line-of-sight checks, strafing, damage, eliminations, respawns, team score and match results.
 - SOULS and SANDS naming rules and the victory phrase WIN O WIN CHAMPION.
 
-**This is not yet a finished commercial game.** The current TDM opponents are AI, not internet players. There is no online matchmaking, hosted authoritative server, account login, friends/lobby service, saved progression, real currency wallet, battle royale mode, finished production art/audio, or verified release build. The procedural character and arena art are functional placeholders for the final asset pipeline, not final-quality art.
+**This is not yet a finished commercial game.** The current TDM opponents are AI, not internet players. The current build is a local offline combat slice, not the final online release. There is no online matchmaking, hosted authoritative server, account login, friends/lobby service, saved progression, real currency wallet, battle royale mode, finished production art/audio, or verified release build. The procedural character and arena art are functional placeholders for the final asset pipeline, not final-quality art.
 
 ## Android target
 - Godot 4.7.2 / GDScript

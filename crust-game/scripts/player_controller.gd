@@ -1,5 +1,6 @@
 extends CharacterBody3D
 
+const OPERATOR_VISUAL = preload("res://scripts/operator_visual.gd")
 signal ammo_changed(current: int, reserve: int)
 signal enemy_eliminated
 signal target_destroyed
@@ -33,23 +34,16 @@ func _ready() -> void:
 	health_changed.emit(health, 100)
 
 func _build_character() -> void:
-	var capsule := CapsuleMesh.new()
-	capsule.radius = 0.38
-	capsule.height = 1.65
-	var visual := MeshInstance3D.new()
-	visual.mesh = capsule
-	var material := StandardMaterial3D.new()
-	material.albedo_color = Color(0.12, 0.38, 0.65)
-	material.roughness = 0.82
-	visual.material_override = material
-	visual.position.y = 0.82
+	var visual := Node3D.new()
+	visual.set_script(OPERATOR_VISUAL)
+	visual.team_color = Color(0.12, 0.38, 0.72)
 	add_child(visual)
 	var collision := CollisionShape3D.new()
 	var shape := CapsuleShape3D.new()
 	shape.radius = 0.38
-	shape.height = 1.65
+	shape.height = 1.85
 	collision.shape = shape
-	collision.position.y = 0.82
+	collision.position.y = 0.92
 	add_child(collision)
 
 func _build_camera() -> void:

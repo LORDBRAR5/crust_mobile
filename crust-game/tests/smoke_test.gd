@@ -20,6 +20,19 @@ func _run_smoke_tests() -> void:
 	if targets.size() != 5:
 		_fail("Training target group count was not five")
 		return
+	if not game.player.has_method("toggle_view_mode"):
+		_fail("Player view-mode toggle is missing")
+		return
+	game.player.toggle_view_mode()
+	if not game.player.first_person or game.player.character_visual.visible:
+		_fail("First-person view did not hide the third-person character")
+		return
+	game.player.toggle_view_mode()
+	game.player.set_aiming(true)
+	if not game.player.aiming:
+		_fail("Aim-down-sights state did not enable")
+		return
+	game.player.set_aiming(false)
 	game._return_to_menu()
 	await process_frame
 	game._on_mode_selected("FOUNDRY • TEAM DEATHMATCH")
@@ -31,12 +44,17 @@ func _run_smoke_tests() -> void:
 	if not game.match_running:
 		_fail("TDM match did not enter running state")
 		return
+	enemies[0].apply_damage(100)
+	await process_frame
+	if game.red_score != 1:
+		_fail("Eliminating an AI opponent did not award a red-team point")
+		return
 	game.player.apply_damage(100)
 	await process_frame
 	if game.player.alive:
 		_fail("Player damage did not trigger elimination")
 		return
-	print("CRUST MOBILE SMOKE TESTS PASSED: training setup, TDM setup, AI spawn, player damage")
+	print("CRUST MOBILE SMOKE TESTS PASSED: scene load, training setup, FPP/TPP, ADS, TDM setup, AI elimination scoring, player damage")
 	quit(0)
 
 func _fail(message: String) -> void:

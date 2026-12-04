@@ -133,7 +133,7 @@ func toggle_view_mode() -> void:
 func set_aiming(value: bool) -> void:
 	if aiming == value:
 		return
-	 aiming = value
+	aiming = value
 	var target_fov := 48.0 if aiming else (76.0 if not first_person else 66.0)
 	var tween := create_tween()
 	tween.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)

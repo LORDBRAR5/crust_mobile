@@ -2,6 +2,7 @@ extends Node3D
 
 const PLAYER_SCRIPT = preload("res://scripts/player_controller.gd")
 const BOT_SCRIPT = preload("res://scripts/bot_controller.gd")
+const TARGET_SCRIPT = preload("res://scripts/training_target.gd")
 const MATCH_LENGTH := 300.0
 const SCORE_LIMIT := 10
 var world_root: Node3D
@@ -11,11 +12,13 @@ var ammo_label: Label
 var health_label: Label
 var score_label: Label
 var timer_label: Label
+var target_label: Label
 var active_mode := "menu"
 var blue_score := 0
 var red_score := 0
 var match_time := MATCH_LENGTH
 var match_running := false
+var targets_remaining := 0
 var enemy_spawns: Array[Vector3] = [Vector3(-12, 0.2, -16), Vector3(12, 0.2, -16), Vector3(-12, 0.2, -4), Vector3(12, 0.2, -4)]
 
 func _ready() -> void:
@@ -104,6 +107,7 @@ func _start_match() -> void:
 	add_child(world_root)
 	blue_score = 0
 	red_score = 0
+	targets_remaining = 0
 	match_time = MATCH_LENGTH
 	match_running = active_mode == "tdm"
 	_build_arena()
@@ -115,10 +119,13 @@ func _start_match() -> void:
 	player.ammo_changed.connect(_on_ammo_changed)
 	player.health_changed.connect(_on_health_changed)
 	player.enemy_eliminated.connect(_on_player_eliminated)
+	player.target_destroyed.connect(_on_target_hit)
 	player.player_eliminated.connect(_on_player_died)
 	if active_mode == "tdm":
 		for i in range(4):
 			_spawn_enemy(i)
+	else:
+		_spawn_training_targets()
 	_build_hud()
 
 func _build_arena() -> void:
@@ -147,14 +154,25 @@ func _build_arena() -> void:
 	_make_box("West boundary", Vector3(-29, 2.0, 0), Vector3(1, 4, 58), Color(0.08, 0.10, 0.12))
 	_make_box("East boundary", Vector3(29, 2.0, 0), Vector3(1, 4, 58), Color(0.08, 0.10, 0.12))
 
+func _spawn_training_targets() -> void:
+	for i in range(5):
+		var target := StaticBody3D.new()
+		target.set_script(TARGET_SCRIPT)
+		target.name = "Practice_Target_%02d" % (i + 1)
+		target.position = Vector3(float(i - 2) * 4.0, 0, -16)
+		world_root.add_child(target)
+		targets_remaining += 1
+
 func _spawn_enemy(index: int) -> void:
+	if not match_running or not is_instance_valid(player):
+		return
 	var enemy := CharacterBody3D.new()
 	enemy.set_script(BOT_SCRIPT)
 	enemy.name = "Red_Operator_%d" % (index + 1)
 	enemy.position = enemy_spawns[index % enemy_spawns.size()]
 	world_root.add_child(enemy)
 	enemy.set_target(player)
-	enemy.eliminated.connect(_on_enemy_eliminated)
+	enemy.eliminated.connect(_on_enemy_eliminated.bind(index))
 
 func _make_box(label: String, position: Vector3, size: Vector3, tint: Color) -> void:
 	var body := StaticBody3D.new()
@@ -165,6 +183,7 @@ func _make_box(label: String, position: Vector3, size: Vector3, tint: Color) -> 
 	mesh.mesh = box
 	var material := StandardMaterial3D.new()
 	material.albedo_color = tint
+	material.roughness = 0.9
 	mesh.material_override = material
 	body.add_child(mesh)
 	var collision := CollisionShape3D.new()
@@ -183,11 +202,11 @@ func _build_hud() -> void:
 	title.position = Vector2(18, 12)
 	ui.add_child(title)
 	score_label = Label.new()
-	score_label.text = "BLUE  0  —  0  RED"
+	score_label.text = "BLUE  0  —  0  RED" if active_mode == "tdm" else "PRACTICE RANGE"
 	score_label.position = Vector2(18, 40)
 	ui.add_child(score_label)
 	timer_label = Label.new()
-	timer_label.text = _format_time(match_time)
+	timer_label.text = _format_time(match_time) if active_mode == "tdm" else "ELIMINATE ALL TARGETS"
 	timer_label.position = Vector2(18, 68)
 	ui.add_child(timer_label)
 	health_label = Label.new()
@@ -198,6 +217,11 @@ func _build_hud() -> void:
 	ammo_label.text = "AMMO  30 / 90"
 	ammo_label.position = Vector2(18, 124)
 	ui.add_child(ammo_label)
+	if active_mode == "training":
+		target_label = Label.new()
+		target_label.text = "TARGETS  %d / 5" % targets_remaining
+		target_label.position = Vector2(18, 152)
+		ui.add_child(target_label)
 	_add_touch_button("FIRE", "fire", Vector2(-150, -155), Vector2(120, 58))
 	_add_touch_button("RELOAD", "reload", Vector2(-285, -95), Vector2(110, 48))
 	_add_touch_button("JUMP", "jump", Vector2(-150, -85), Vector2(100, 48))
@@ -207,7 +231,7 @@ func _build_hud() -> void:
 	_add_touch_button("→", "move_right", Vector2(165, -98), Vector2(58, 52))
 	var exit_button := Button.new()
 	exit_button.text = "LEAVE MATCH"
-	exit_button.position = Vector2(18, 156)
+	exit_button.position = Vector2(18, 184)
 	exit_button.pressed.connect(_return_to_menu)
 	ui.add_child(exit_button)
 
@@ -240,11 +264,18 @@ func _on_player_eliminated() -> void:
 	blue_score += 1
 	_update_score()
 
-func _on_enemy_eliminated() -> void:
+func _on_enemy_eliminated(index: int) -> void:
+	if not match_running:
+		return
 	red_score += 1
 	_update_score()
+	await get_tree().create_timer(3.0).timeout
+	if match_running:
+		_spawn_enemy(index)
 
 func _on_player_died() -> void:
+	if not match_running:
+		return
 	red_score += 1
 	_update_score()
 	player.set_physics_process(false)
@@ -252,6 +283,15 @@ func _on_player_died() -> void:
 	if match_running and is_instance_valid(player):
 		player.respawn(Vector3(0, 1.0, 16))
 		player.set_physics_process(true)
+
+func _on_target_hit() -> void:
+	if active_mode != "training":
+		return
+	targets_remaining = maxi(0, targets_remaining - 1)
+	if is_instance_valid(target_label):
+		target_label.text = "TARGETS  %d / 5" % targets_remaining
+	if targets_remaining == 0:
+		_show_result("RANGE CLEARED", "WIN O WIN CHAMPION")
 
 func _update_score() -> void:
 	if is_instance_valid(score_label):
@@ -263,20 +303,25 @@ func _finish_match() -> void:
 	if not match_running:
 		return
 	match_running = false
+	for enemy in get_tree().get_nodes_in_group("enemy_players"):
+		enemy.set_physics_process(false)
 	var winner := "BLUE TEAM WINS" if blue_score > red_score else "RED TEAM WINS" if red_score > blue_score else "MATCH DRAW"
+	_show_result(winner, "FINAL SCORE  %d — %d" % [blue_score, red_score])
+
+func _show_result(heading_text: String, detail_text: String) -> void:
 	var result := PanelContainer.new()
 	result.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	result.custom_minimum_size = Vector2(420, 190)
 	var content := VBoxContainer.new()
 	result.add_child(content)
 	var heading := Label.new()
-	heading.text = winner
+	heading.text = heading_text
 	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	content.add_child(heading)
-	var final_score := Label.new()
-	final_score.text = "FINAL SCORE  %d — %d" % [blue_score, red_score]
-	final_score.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	content.add_child(final_score)
+	var detail := Label.new()
+	detail.text = detail_text
+	detail.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	content.add_child(detail)
 	var close := Button.new()
 	close.text = "RETURN TO LOBBY"
 	close.pressed.connect(_return_to_menu)
